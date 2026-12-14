@@ -1,0 +1,411 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>桌宠 · 灯笼鱼 v1</title>
+<style>
+  :root {
+    --pet-size: 128px;
+    --ink: #16324a;
+    --glass: rgba(255, 255, 255, .66);
+    --glass-border: rgba(255, 255, 255, .85);
+    --shadow: 0 18px 50px rgba(22, 50, 74, .16);
+    --btn: rgba(255, 255, 255, .55);
+    --btn-border: rgba(70, 120, 160, .22);
+  }
+  body[data-bg="dark"] {
+    --ink: #e6f0f8;
+    --glass: rgba(15, 30, 46, .64);
+    --glass-border: rgba(120, 170, 210, .22);
+    --shadow: 0 18px 50px rgba(0, 0, 0, .45);
+    --btn: rgba(120, 170, 210, .12);
+    --btn-border: rgba(120, 170, 210, .2);
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; }
+  body {
+    margin: 0;
+    overflow: hidden;
+    color: var(--ink);
+    font-family: system-ui, "Segoe UI", "Microsoft YaHei", sans-serif;
+    background:
+      radial-gradient(1200px 700px at 18% 12%, rgba(96, 168, 226, .22), transparent 60%),
+      radial-gradient(900px 600px at 82% 78%, rgba(120, 205, 196, .18), transparent 55%),
+      linear-gradient(160deg, #eaf3fb 0%, #dbe9f6 45%, #cfdfef 100%);
+    transition: background .35s ease;
+  }
+  body[data-bg="dark"] {
+    background:
+      radial-gradient(1200px 700px at 18% 12%, rgba(36, 84, 120, .45), transparent 60%),
+      radial-gradient(900px 600px at 82% 78%, rgba(28, 110, 100, .35), transparent 55%),
+      linear-gradient(160deg, #0b1420 0%, #0f1e2d 55%, #091019 100%);
+  }
+  .app { position: relative; height: 100%; }
+
+  .hud { position: absolute; left: 28px; top: 24px; z-index: 3; }
+  .hud__title { font-size: 14px; font-weight: 650; letter-spacing: .02em; }
+  .hud__hint { margin-top: 4px; font-size: 12px; opacity: .6; }
+
+  .stage { position: absolute; inset: 0; display: grid; place-items: center; }
+
+  .pet-zone { position: relative; width: var(--pet-size); height: var(--pet-size); cursor: pointer; outline: none; }
+  .pet-zone::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border: 1px dashed rgba(70, 120, 160, .38);
+    border-radius: 16px;
+    pointer-events: none;
+  }
+  body[data-bg="dark"] .pet-zone::before { border-color: rgba(160, 200, 230, .2); }
+  .pet-zone:focus-visible::before { border-color: #4f9fdc; box-shadow: 0 0 0 3px rgba(79, 159, 220, .25); }
+
+  .pet-visual { position: absolute; inset: 0; animation: float 4.2s ease-in-out infinite; will-change: transform; }
+  .sprite-wrap { position: absolute; inset: 0; }
+  .sprite-wrap.pop { animation: pop .28s ease; }
+  .sprite {
+    position: relative;
+    z-index: 1;
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+    user-select: none;
+    -webkit-user-drag: none;
+    filter: drop-shadow(0 10px 14px rgba(10, 25, 40, .22));
+  }
+  body[data-bg="dark"] .sprite { filter: drop-shadow(0 10px 18px rgba(0, 0, 0, .55)); }
+
+  .lure {
+    position: absolute;
+    left: 24%;
+    top: 35%;
+    width: 46%;
+    aspect-ratio: 1;
+    transform: translate(-50%, -50%);
+    border-radius: 50%;
+    background: radial-gradient(circle,
+      rgba(255, 214, 120, .85) 0%,
+      rgba(255, 190, 70, .45) 34%,
+      rgba(255, 180, 60, 0) 72%);
+    filter: blur(7px);
+    opacity: .3;
+    pointer-events: none;
+    transition: left .3s ease, top .3s ease, opacity .4s ease;
+    animation: lure 3.6s ease-in-out infinite;
+  }
+
+  .bubble {
+    position: absolute;
+    left: 50%;
+    bottom: calc(100% + 14px);
+    transform: translate(-50%, 6px) scale(.96);
+    max-width: 240px;
+    padding: 10px 14px;
+    border-radius: 14px;
+    background: var(--glass);
+    border: 1px solid var(--glass-border);
+    backdrop-filter: blur(16px) saturate(1.1);
+    box-shadow: var(--shadow);
+    font-size: 13px;
+    line-height: 1.5;
+    text-align: center;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity .2s ease, transform .2s ease;
+  }
+  .bubble.show { opacity: 1; transform: translate(-50%, 0) scale(1); }
+  .bubble::after {
+    content: '';
+    position: absolute;
+    left: 50%;
+    bottom: -5px;
+    width: 10px;
+    height: 10px;
+    background: var(--glass);
+    border-right: 1px solid var(--glass-border);
+    border-bottom: 1px solid var(--glass-border);
+    border-radius: 2px;
+    transform: translateX(-50%) rotate(45deg);
+  }
+
+  .frame-label {
+    position: absolute;
+    left: 50%;
+    top: calc(100% + 12px);
+    transform: translateX(-50%);
+    font-size: 11px;
+    letter-spacing: .04em;
+    opacity: .55;
+    white-space: nowrap;
+  }
+
+  .panel {
+    position: absolute;
+    right: 28px;
+    top: 50%;
+    transform: translateY(-50%);
+    z-index: 2;
+    width: 264px;
+    padding: 18px;
+    border-radius: 18px;
+    background: var(--glass);
+    border: 1px solid var(--glass-border);
+    backdrop-filter: blur(18px) saturate(1.1);
+    box-shadow: var(--shadow);
+  }
+  .panel section + section { margin-top: 18px; }
+  .panel h3 {
+    margin: 0 0 8px;
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: .08em;
+    opacity: .55;
+  }
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+  .row { display: flex; gap: 6px; flex-wrap: wrap; }
+  .ghost {
+    appearance: none;
+    border: 1px solid var(--btn-border);
+    background: var(--btn);
+    color: var(--ink);
+    border-radius: 10px;
+    padding: 7px 10px;
+    font-size: 12.5px;
+    font-family: inherit;
+    cursor: pointer;
+    transition: background .18s ease, border-color .18s ease, transform .12s ease;
+  }
+  .ghost:hover { background: rgba(255, 255, 255, .82); }
+  body[data-bg="dark"] .ghost:hover { background: rgba(120, 170, 210, .22); }
+  .ghost:active { transform: scale(.97); }
+  .ghost[aria-pressed="true"] {
+    background: linear-gradient(180deg, #4f9fdc, #3b86c4);
+    border-color: transparent;
+    color: #fff;
+    box-shadow: 0 6px 14px rgba(59, 134, 196, .35);
+  }
+  .check {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-top: 18px;
+    font-size: 12.5px;
+    cursor: pointer;
+    user-select: none;
+  }
+  .check input { accent-color: #3b86c4; }
+  .note {
+    margin: 14px 0 0;
+    font-size: 11.5px;
+    line-height: 1.6;
+    opacity: .55;
+  }
+  .foot { position: absolute; left: 28px; bottom: 20px; font-size: 11px; opacity: .5; }
+
+  @keyframes float { 0%, 100% { transform: translateY(3px); } 50% { transform: translateY(-3px); } }
+  @keyframes pop {
+    0% { transform: scale(.94); }
+    55% { transform: scale(1.03); }
+    100% { transform: scale(1); }
+  }
+  @keyframes lure {
+    0%, 100% { transform: translate(-50%, -50%) scale(.9); }
+    50% { transform: translate(-50%, -50%) scale(1.1); }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .pet-visual, .sprite-wrap.pop, .lure { animation: none; }
+    .bubble, .lure { transition: none; }
+  }
+  @media (max-width: 860px) {
+    .panel { left: 16px; right: 16px; top: auto; bottom: 16px; transform: none; width: auto; }
+    .stage { padding-bottom: 320px; }
+    .foot { display: none; }
+  }
+</style>
+</head>
+<body data-bg="light">
+<div class="app">
+  <header class="hud">
+    <div class="hud__title">桌宠 · 灯笼鱼 v1</div>
+    <div class="hud__hint">点它说话 · 1–5 切换表情 · 灯亮代表有待办</div>
+  </header>
+
+  <main class="stage">
+    <div class="pet-zone" id="petZone" role="button" tabindex="0" aria-label="桌宠，点击说话" data-state="idle">
+      <div class="bubble" id="bubble" role="status"></div>
+      <div class="pet-visual">
+        <div class="lure" id="lure"></div>
+        <div class="sprite-wrap" id="spriteWrap">
+          <img class="sprite" id="sprite" src="assets/idle.png" alt="深海小灯笼鱼" draggable="false">
+        </div>
+      </div>
+      <span class="frame-label" id="frameLabel">视口 128 px（示意）</span>
+    </div>
+  </main>
+
+  <aside class="panel" aria-label="评审控制">
+    <section>
+      <h3>表情</h3>
+      <div class="grid" id="stateButtons">
+        <button class="ghost" data-state="idle" aria-pressed="true">待机</button>
+        <button class="ghost" data-state="sleepy" aria-pressed="false">犯困</button>
+        <button class="ghost" data-state="alert" aria-pressed="false">提醒</button>
+        <button class="ghost" data-state="cheer" aria-pressed="false">夸奖</button>
+        <button class="ghost" data-state="tease" aria-pressed="false">催促</button>
+      </div>
+    </section>
+    <section>
+      <h3>尺寸</h3>
+      <div class="row" id="sizeButtons">
+        <button class="ghost" data-size="128" aria-pressed="true">128</button>
+        <button class="ghost" data-size="96" aria-pressed="false">96</button>
+        <button class="ghost" data-size="64" aria-pressed="false">64</button>
+        <button class="ghost" data-size="32" aria-pressed="false">32</button>
+      </div>
+    </section>
+    <section>
+      <h3>桌面</h3>
+      <div class="row" id="bgButtons">
+        <button class="ghost" data-bg="light" aria-pressed="true">浅色</button>
+        <button class="ghost" data-bg="dark" aria-pressed="false">深色</button>
+      </div>
+    </section>
+    <label class="check">
+      <input type="checkbox" id="autoSleep" checked>
+      <span>25 秒无操作自动犯困</span>
+    </label>
+    <p class="note">灯 = 状态：亮 = 有提醒，暗 = 清空。真实宿主是 128px 透明窗，桌宠可拖动。</p>
+  </aside>
+
+  <footer class="foot">设计原型，不参与构建 · 深海军蓝灯笼鱼</footer>
+</div>
+
+<script>
+  const STATES = {
+    idle:   { src: 'assets/idle.png',   gx: 15.6, gy: 31.9, glow: .30, theme: 'daily' },
+    sleepy: { src: 'assets/sleepy.png', gx: 12.8, gy: 36.5, glow: .12, theme: 'daily' },
+    alert:  { src: 'assets/alert.png',  gx: 19.1, gy: 31.9, glow: .88, theme: 'nudge' },
+    cheer:  { src: 'assets/cheer.png',  gx: 15.8, gy: 31.1, glow: .58, theme: 'cheer' },
+    tease:  { src: 'assets/tease.png',  gx: 15.6, gy: 32.2, glow: .36, theme: 'tease' }
+  };
+
+  const QUIPS = {
+    daily: ['今天也要好好加油呀', '我在这里陪着你呢', '要不要伸个懒腰？', '记得喝水哦', '窗外的天气还不错'],
+    nudge: ['待办看了吗？别拖到最后一刻', '截止日期在靠近了', '先挑最急的那件做吧', '做完一件就轻松一点'],
+    tease: ['又摸鱼啦？我可都看着呢', '这屏保挺好看的（才不是在看）', '你确定这不是最后一次刷新？'],
+    cheer: ['做得漂亮，继续冲！', '又搞定一件，厉害了', '今天的你超棒的']
+  };
+  const NAP = '呼…先眯一会儿，有事叫我';
+
+  const petZone = document.getElementById('petZone');
+  const sprite = document.getElementById('sprite');
+  const spriteWrap = document.getElementById('spriteWrap');
+  const lure = document.getElementById('lure');
+  const bubble = document.getElementById('bubble');
+  const frameLabel = document.getElementById('frameLabel');
+  const autoSleep = document.getElementById('autoSleep');
+
+  let current = 'idle';
+  let lastQuip = '';
+  let bubbleTimer = null;
+  let idleTimer = null;
+
+  function pickQuip(theme) {
+    const pool = QUIPS[theme] || QUIPS.daily;
+    const candidates = pool.length > 1 && lastQuip ? pool.filter((q) => q !== lastQuip) : pool;
+    const text = candidates[Math.floor(Math.random() * candidates.length)];
+    lastQuip = text;
+    return text;
+  }
+
+  function speak(text, ms = 3200) {
+    bubble.textContent = text;
+    bubble.classList.add('show');
+    clearTimeout(bubbleTimer);
+    bubbleTimer = setTimeout(() => bubble.classList.remove('show'), ms);
+  }
+
+  function resetIdle() {
+    clearTimeout(idleTimer);
+    idleTimer = null;
+    if (!autoSleep.checked) return;
+    idleTimer = setTimeout(() => {
+      if (current === 'sleepy' || current === 'alert' || current === 'cheer') return;
+      setState('sleepy');
+      speak(NAP, 2600);
+    }, 25000);
+  }
+
+  function setState(name, opts = {}) {
+    const state = STATES[name];
+    if (!state) return;
+    current = name;
+    petZone.dataset.state = name;
+    sprite.src = state.src;
+    lure.style.left = state.gx + '%';
+    lure.style.top = state.gy + '%';
+    lure.style.opacity = String(state.glow);
+    spriteWrap.classList.remove('pop');
+    void spriteWrap.offsetWidth;
+    spriteWrap.classList.add('pop');
+    document.querySelectorAll('#stateButtons [data-state]').forEach((btn) => {
+      btn.setAttribute('aria-pressed', String(btn.dataset.state === name));
+    });
+    if (opts.speak) speak(pickQuip(state.theme));
+    resetIdle();
+  }
+
+  function activatePet() {
+    if (current === 'sleepy') setState('idle');
+    speak(pickQuip(STATES[current].theme));
+    resetIdle();
+  }
+
+  petZone.addEventListener('click', activatePet);
+  petZone.addEventListener('keydown', (event) => {
+    if (event.key === 'Enter' || event.key === ' ') {
+      event.preventDefault();
+      activatePet();
+    }
+  });
+
+  document.getElementById('stateButtons').addEventListener('click', (event) => {
+    const btn = event.target.closest('[data-state]');
+    if (!btn) return;
+    setState(btn.dataset.state, { speak: true });
+  });
+
+  document.getElementById('sizeButtons').addEventListener('click', (event) => {
+    const btn = event.target.closest('[data-size]');
+    if (!btn) return;
+    const size = btn.dataset.size;
+    document.documentElement.style.setProperty('--pet-size', size + 'px');
+    frameLabel.textContent = '视口 ' + size + ' px（示意）';
+    document.querySelectorAll('#sizeButtons [data-size]').forEach((item) => {
+      item.setAttribute('aria-pressed', String(item === btn));
+    });
+  });
+
+  document.getElementById('bgButtons').addEventListener('click', (event) => {
+    const btn = event.target.closest('[data-bg]');
+    if (!btn) return;
+    document.body.dataset.bg = btn.dataset.bg;
+    document.querySelectorAll('#bgButtons [data-bg]').forEach((item) => {
+      item.setAttribute('aria-pressed', String(item === btn));
+    });
+  });
+
+  document.addEventListener('keydown', (event) => {
+    const map = { '1': 'idle', '2': 'sleepy', '3': 'alert', '4': 'cheer', '5': 'tease' };
+    if (map[event.key]) setState(map[event.key], { speak: true });
+  });
+
+  document.addEventListener('pointerdown', resetIdle);
+  autoSleep.addEventListener('change', resetIdle);
+
+  setState('idle');
+</script>
+</body>
+</html>
